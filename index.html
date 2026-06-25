@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Phone Web Link</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            text-align: center; 
+            padding: 40px 20px; 
+            background: #f4f4f9; 
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .btn { 
+            padding: 15px 25px; 
+            font-size: 18px; 
+            color: white; 
+            border: none; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            text-decoration: none; 
+            display: inline-block; 
+            margin: 10px; 
+            transition: transform 0.2s;
+        }
+        .btn:hover { transform: scale(1.05); }
+        .btn:active { transform: scale(0.95); }
+        .gallery-btn { background-color: #2563eb; }
+        .call-btn { background-color: #16a34a; }
+        #status { 
+            margin-top: 20px; 
+            font-weight: bold; 
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #555;
+        }
+        .loading { color: #2563eb !important; }
+        .success { color: #16a34a !important; }
+        .error { color: #dc2626 !important; }
+        .hidden-input { display: none; }
+        .note {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #666;
+            background: #fef3c7;
+            padding: 10px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>📱 Gemini Phone Controller</h2>
+        <p>Click a button to let Gemini trigger native phone actions!</p>
+
+        <button class="btn gallery-btn" onclick="askGemini('open the photo gallery')">
+            📸 Gemini: Open Gallery
+        </button>
+        <button class="btn call-btn" onclick="askGemini('make a call to 07701234567')">
+            📞 Gemini: Call Someone
+        </button>
+
+        <div id="status">💡 Status: Ready to go!</div>
+
+        <div class="note">
+            ⚠️ <strong>Note:</strong> On iOS, the gallery picker might require a real user gesture. 
+            The call function should work on both iOS and Android.
+        </div>
+    </div>
+
+    <input type="file" id="hiddenGalleryInput" accept="image/*" class="hidden-input">
+
+    <script type="module">
+        import { GoogleGenAI } from 'https://esm.run/@google/genai';
+
+        // 🔑 REPLACE THIS WITH YOUR ACTUAL GEMINI API KEY (starts with AIza)
+        const API_KEY = "AIzaSyD3x8YvKqLmNoPqRsTuVwXyZ1234567890abC";
+
+        const ai = new GoogleGenAI({ apiKey: API_KEY });
+
+        // Define the functions Gemini can call
+        const toolList = [{
+            functionDeclarations: [
+                {
+                    name: "openGalleryAction",
+                    description: "Triggers the mobile device's native media gallery picker."
+                },
+                {
+                    name: "makeCallAction",
+                    description: "Triggers the mobile phone's native dialer to call a specific number.",
+                    parameters: {
+                        type: "OBJECT",
+                        properties: {
+                            phoneNumber: { 
+                                type: "STRING", 
+                                description: "The phone number to dial" 
+                            }
+                        },
+                        required: ["phoneNumber"]
+                    }
+                }
+            ]
+        }];
+
+        async function askGemini(userInstruction) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = 'loading';
+            statusDiv.innerText = "🤔 Gemini is thinking...";
+
+            try {
+                // Call Gemini API
+                const response = await ai.models.generateContent({
+                    model: 'gemini-2.0-flash-exp',
+                    contents: userInstruction,
+                    config: { tools: toolList }
+                });
+
+                // Check for function call in the response
+                const candidate = response.candidates?.[0];
+                const functionCall = candidate?.content?.parts?.find(part => part.functionCall)?.functionCall;
+
+                if (functionCall) {
+                    // Handle the function call
+                    if (functionCall.name === "openGalleryAction") {
+                        statusDiv.className = 'success';
+                        statusDiv.innerText = "📸 Gemini opened your gallery!";
+                        
+                        // Trigger the file input
+                        const fileInput = document.getElementById('hiddenGalleryInput');
+                        fileInput.click();
+                        
+                    } else if (functionCall.name === "makeCallAction") {
+                        const number = functionCall.args?.phoneNumber || "07701234567";
+                        statusDiv.className = 'success';
+                        statusDiv.innerText = `📞 Gemini dialing ${number}...`;
+                        
+                        // Make the phone call
+                        window.location.href = `tel:${number}`;
+                    }
+                } else if (response.text) {
+                    statusDiv.className = '';
+                    statusDiv.innerText = `💬 Gemini says: ${response.text}`;
+                } else {
+                    statusDiv.className = '';
+                    statusDiv.innerText = "🤷 No response from Gemini";
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                statusDiv.className = 'error';
+                statusDiv.innerText = `❌ Error: ${error.message || 'Unknown error occurred'}`;
+            }
+        }
+
+        // Make function available globally
+        window.askGemini = askGemini;
+
+        // Handle file input change (gallery selection)
+        document.getElementById('hiddenGalleryInput').addEventListener('change', function(e) {
+            if (this.files && this.files.length > 0) {
+                const statusDiv = document.getElementById('status');
+                statusDiv.className = 'success';
+                statusDiv.innerText = `✅ Selected ${this.files.length} file(s) from gallery!`;
+                this.value = ''; // Reset so you can select again
+            }
+        });
+
+        console.log('🚀 Gemini Phone Controller is ready!');
+    </script>
+</body>
+</html>
